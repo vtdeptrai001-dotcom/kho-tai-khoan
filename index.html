@@ -43,7 +43,7 @@ dialog label{display:block;margin:10px 0 4px;color:var(--mute);font-size:.85rem}
 dialog input{width:100%}
 .row{display:flex;gap:6px}.end{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 #lb{padding:0;width:auto;max-width:94vw;background:none;border:0}#lb img{max-width:94vw;max-height:90vh;border-radius:10px;display:block}
-#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--btn);color:var(--btnt);padding:8px 16px;border-radius:99px;display:none}
+#toast{z-index:9999;max-width:90vw;text-align:center;cursor:pointer;position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--btn);color:var(--btnt);padding:8px 16px;border-radius:99px;display:none}
 .more{display:block;margin:20px auto}
 </style>
 </head>
@@ -96,21 +96,23 @@ const canEdit=()=>!!(cfg.token&&cfg.repo);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const b64=s=>btoa(unescape(encodeURIComponent(s)));
 const raw=()=>`https://raw.githubusercontent.com/${cfg.repo}/${cfg.branch}/`;
-let tt;const toast=(m,bad)=>{const t=$("#toast");t.textContent=m;t.style.display="block";clearTimeout(tt);tt=setTimeout(()=>t.style.display="none",bad?5000:1800)};
+let tt;const toast=(m,bad,sticky)=>{const t=$("#toast");t.textContent=m;t.style.display="block";t.style.background=bad?"#c0392b":"";t.style.color=bad?"#fff":"";clearTimeout(tt);if(bad)console.error(m);if(!sticky&&!bad)tt=setTimeout(()=>t.style.display="none",4000)};
+$("#toast").onclick=()=>$("#toast").style.display="none";
 
 /* GitHub */
-const api=(p,o={})=>fetch(`https://api.github.com/repos/${cfg.repo}/contents/${p}`,{...o,headers:{Authorization:"Bearer "+cfg.token,Accept:"application/vnd.github+json","Content-Type":"application/json"}});
-const getSha=async p=>{const r=await api(p+"?ref="+cfg.branch);return r.ok?(await r.json()).sha:undefined};
-async function put(p,content,msg){const r=await api(p,{method:"PUT",body:JSON.stringify({message:msg,content,branch:cfg.branch,sha:await getSha(p)})});if(!r.ok)throw new Error((await r.json()).message||r.status)}
+const api=(p,o={})=>fetch(`https://api.github.com/repos/${cfg.repo}/contents/${p}`,{...o,cache:"no-store",signal:AbortSignal.timeout(30000),headers:{Authorization:"Bearer "+cfg.token,Accept:"application/vnd.github+json","Content-Type":"application/json"}});
+const getSha=async p=>{const r=await api(p+"?ref="+cfg.branch+"&_="+Date.now());return r.ok?(await r.json()).sha:undefined};
+async function put(p,content,msg,n=0){const r=await api(p,{method:"PUT",body:JSON.stringify({message:msg,content,branch:cfg.branch,sha:await getSha(p)})});if(!r.ok){const m=(await r.json()).message||r.status;if(n<2&&/does not match|conflict/i.test(m)){await new Promise(z=>setTimeout(z,800));return put(p,content,msg,n+1)}throw new Error(m)}}
 async function del(p){const s=await getSha(p);if(s)await api(p,{method:"DELETE",body:JSON.stringify({message:"Xóa ảnh",sha:s,branch:cfg.branch})})}
 let chain=Promise.resolve();
-function save(msg){toast("Đang lưu…");chain=chain.then(()=>put("data.json",b64(JSON.stringify(data,null,2)),msg)).then(()=>toast("Đã lưu"),e=>toast("Lưu lỗi: "+e.message,1));return chain}
+const why=e=>e.name==="TimeoutError"?"quá thời gian chờ, kiểm tra mạng":e.message;
+function save(msg){toast("Đang lưu dữ liệu…",0,1);chain=chain.then(()=>put("data.json",b64(JSON.stringify(data,null,2)),msg)).then(()=>toast("Đã lưu vào GitHub. Ảnh mới có thể hiện chậm 1 đến 2 phút."),e=>toast("Lưu lỗi: "+why(e)+" (bấm để đóng)",1));return chain}
 
 /* Load */
 async function load(){
  try{
   if(canEdit()){
-   const r=await api("data.json?ref="+cfg.branch);
+   const r=await api("data.json?ref="+cfg.branch+"&_="+Date.now());
    if(r.ok){const j=await r.json();data=JSON.parse(decodeURIComponent(escape(atob(j.content.replace(/\n/g,"")))));base=raw();return}
   }
   const r=await fetch("data.json?"+Date.now());if(!r.ok)throw 0;data=await r.json();
@@ -175,9 +177,9 @@ $("#eSave").onclick=async()=>{
  if(ms>0)a.expiresAt=new Date(Date.now()+ms).toISOString();else if($("#fEnd").value)a.expiresAt=new Date($("#fEnd").value).toISOString();else a.expiresAt=null;
  a.id=id;const file=$("#fImg").files[0];$("#dEdit").close();
  try{
-  if(file){toast("Đang tải ảnh…");const path=`images/${id.replace(/[^a-z0-9]+/gi,"-").toLowerCase()||"acc"}-${Date.now()}.jpg`;await put(path,await resize(file),"Thêm ảnh "+id);const old=a.image;a.image=path;if(old)del(old)}
+  if(file){toast("Đang tải ảnh lên…",0,1);const path=`images/${id.replace(/[^a-z0-9]+/gi,"-").toLowerCase()||"acc"}-${Date.now()}.jpg`;await put(path,await resize(file),"Thêm ảnh "+id);const old=a.image;a.image=path;if(old)del(old)}
   if(!editId)data.accounts.push(a);render();await save((editId?"Sửa ":"Thêm ")+id);
- }catch(e){toast("Lỗi: "+e.message,1)}
+ }catch(e){toast("Lỗi: "+why(e)+" (bấm để đóng)",1)}
 };
 
 /* CSV */
