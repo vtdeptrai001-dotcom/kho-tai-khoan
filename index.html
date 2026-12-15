@@ -24,9 +24,9 @@ button.pri{background:var(--btn);color:var(--btnt);border-color:var(--btn)}
 .seg{display:flex;gap:4px}
 #q{flex:1;min-width:160px}
 .own{display:none}.owner .own{display:inline-block}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:14px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:14px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
-.card img,.ph{width:100%;aspect-ratio:4/3;object-fit:cover;display:block;cursor:zoom-in;background:var(--wait)}
+.card img,.ph{width:100%;aspect-ratio:1.9/1;object-fit:contain;display:block;cursor:zoom-in;background:var(--wait)}
 .ph{display:grid;place-items:center;color:var(--mute);cursor:default}
 .card.wait{background:var(--wait)}
 .card.wait img{filter:grayscale(1);opacity:.5}
@@ -63,6 +63,7 @@ dialog input{width:100%}
  </div>
  <div class="grid" id="grid"></div>
  <button class="more" id="more" hidden>Xem thêm</button>
+ <p class="sub" style="text-align:center;margin:28px 0 0">Phiên bản trang: 4</p>
 </main>
 
 <dialog id="dEdit">
@@ -102,10 +103,10 @@ $("#toast").onclick=()=>$("#toast").style.display="none";
 /* GitHub */
 const api=(p,o={})=>fetch(`https://api.github.com/repos/${cfg.repo}/contents/${p}`,{...o,cache:"no-store",signal:AbortSignal.timeout(30000),headers:{Authorization:"Bearer "+cfg.token,Accept:"application/vnd.github+json","Content-Type":"application/json"}});
 const getSha=async p=>{const r=await api(p+"?ref="+cfg.branch+"&_="+Date.now());return r.ok?(await r.json()).sha:undefined};
-async function put(p,content,msg,n=0){const r=await api(p,{method:"PUT",body:JSON.stringify({message:msg,content,branch:cfg.branch,sha:await getSha(p)})});if(!r.ok){const m=(await r.json()).message||r.status;if(n<2&&/does not match|conflict/i.test(m)){await new Promise(z=>setTimeout(z,800));return put(p,content,msg,n+1)}throw new Error(m)}}
+async function put(p,content,msg,n=0){const r=await api(p,{method:"PUT",body:JSON.stringify({message:msg,content,branch:cfg.branch,sha:await getSha(p)})});if(!r.ok){const m=(await r.json()).message||r.status;if(n<3&&/does not match|conflict/i.test(m)){await new Promise(z=>setTimeout(z,1000*(n+1)));return put(p,content,msg,n+1)}throw new Error(m)}}
 async function del(p){const s=await getSha(p);if(s)await api(p,{method:"DELETE",body:JSON.stringify({message:"Xóa ảnh",sha:s,branch:cfg.branch})})}
 let chain=Promise.resolve();
-const why=e=>e.name==="TimeoutError"?"quá thời gian chờ, kiểm tra mạng":e.message;
+const why=e=>e.name==="TimeoutError"?"quá thời gian chờ, kiểm tra mạng":e.message+" ["+cfg.repo+"@"+cfg.branch+"]";
 function save(msg){toast("Đang lưu dữ liệu…",0,1);chain=chain.then(()=>put("data.json",b64(JSON.stringify(data,null,2)),msg)).then(()=>toast("Đã lưu vào GitHub. Ảnh mới có thể hiện chậm 1 đến 2 phút."),e=>toast("Lưu lỗi: "+why(e)+" (bấm để đóng)",1));return chain}
 
 /* Load */
